@@ -714,7 +714,15 @@ export class RealtimeSession<
       if (functionTool && functionTool.type === 'function') {
         await this.#handleFunctionToolCall(toolCall, functionTool);
       } else {
-        throw new ModelBehaviorError(`Tool ${toolCall.name} not found`);
+        // Send error back to the model so it can self-correct, rather than
+        // throwing which nukes the session with a generic error event.
+        // This matches how we handle invalid tool inputs (see parseError above).
+        const availableTools = Array.from(functionToolMap.keys()).join(', ');
+        const errorMessage = JSON.stringify({
+          error: `Tool "${toolCall.name}" not found. Available tools: ${availableTools}`,
+        });
+        logger.warn(`Tool "${toolCall.name}" not found, sending error back to model`);
+        this.#transport.sendFunctionCallOutput(toolCall, errorMessage, true);
       }
     }
   }
